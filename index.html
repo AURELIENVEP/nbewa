@@ -47,7 +47,9 @@ button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
 @keyframes tw{0%,100%{opacity:1}50%{opacity:.5}}
 
 
-.hint{margin-top:22px;display:inline-flex;align-items:center;gap:9px;font-family:var(--serif);font-style:italic;font-size:19px;color:var(--gold)}
+.hint{margin-top:26px;display:inline-flex;align-items:center;gap:11px;padding:13px 22px 13px 18px;border-radius:999px;border:1.5px solid var(--gold);background:rgba(236,192,124,.16);font-size:18px;font-weight:700;letter-spacing:-.01em;color:#ffe2ad;animation:hint 1.3s ease-in-out infinite !important}
+.hint svg{width:26px;height:26px;flex:none}
+@keyframes hint{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(236,192,124,.55),0 0 26px rgba(236,192,124,.45);background:rgba(236,192,124,.26)}50%{opacity:.38;box-shadow:0 0 0 12px rgba(236,192,124,0),0 0 0 rgba(236,192,124,0);background:rgba(236,192,124,.08)}}
 .snd{position:fixed;z-index:30;top:calc(env(safe-area-inset-top) + 12px);right:max(12px,env(safe-area-inset-right));width:44px;height:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(236,192,124,.5);border-radius:999px;background:rgba(13,8,6,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--ink);cursor:pointer}
 .snd span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .snd .cut{display:none}.snd.off .cut{display:block}.snd.off{color:var(--mute)}
@@ -92,6 +94,7 @@ h1 span{font-family:var(--serif);font-style:italic;font-weight:400;color:var(--g
 }
 @media (max-height:620px){header{margin-top:18px}.mid{margin-top:18px}h1{font-size:9.6vw}.clock .d{font-size:13vw}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+@media (prefers-reduced-motion:reduce){p.hint{animation-duration:1.3s !important}}
 </style>
 </head>
 <body>
@@ -150,7 +153,7 @@ h1 span{font-family:var(--serif);font-style:italic;font-weight:400;color:var(--g
         <p><span class="d" id="cs"><b>0</b><b>0</b></span><i>secondes</i></p>
       </div>
     </div>
-    <p class="hint" id="hint" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor"/><path d="M13 7.5a3.5 3.5 0 010 5M15.2 5.4a6.5 6.5 0 010 9.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Pensez à activer le son</p>
+    <p class="hint" id="hint" hidden><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor"/><path d="M13 7.5a3.5 3.5 0 010 5M15.2 5.4a6.5 6.5 0 010 9.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Pensez à activer le son&nbsp;!</p>
     <div id="go" hidden>
       <p class="now">C’est l’heure.</p>
       <button id="open" type="button">Découvrir votre cadeau
@@ -304,17 +307,23 @@ const fire = (() => {
 /* ---------- the recorded message: starts on the tap that opens the gift ---------- */
 const voice = (() => {
   const b = $('snd'), label = $('sndt');
-  let a = null, list = [], i = 0, done = false;
+  let a = null, list = [], i = 0, done = false, music = '';
   if (VOICE) $('hint').hidden = false;
-  const show = () => { const on = !!a && !a.paused; label.textContent = on ? 'Couper le son' : (done ? 'Réécouter le message' : 'Écouter le message'); b.classList.toggle('off', !on); };
+  const show = () => { const on = !!a && !a.paused; label.textContent = on ? 'Couper le son' : (done ? 'Réécouter le message' : 'Écouter le message'); b.classList.toggle('off', !on); b.dataset.s = a && a.loop ? 'music' : 'voice'; };
   function next() {
-    if (i >= list.length) { done = true; i = 0; show(); return; }
+    if (i >= list.length) {
+      done = true; i = 0;
+      // the message is over: a quiet music box takes over, in a loop
+      if (music) { a.loop = true; a.src = music; const p = a.play(); if (p) p.then(show, show); } else show();
+      return;
+    }
     a.src = list[i++];
     const p = a.play(); if (p) p.then(show, show);
   }
   b.addEventListener('click', () => {
     if (!a || !list.length) return;
     if (!a.paused) { a.pause(); show(); return; }
+    if (done && music) { const p = a.play(); if (p) p.then(show, show); return; }
     if (done || !a.currentSrc || a.ended) { done = false; next(); } else { const p = a.play(); if (p) p.then(show, show); }
   });
   return {
@@ -326,8 +335,9 @@ const voice = (() => {
       a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
       const p = a.play(); if (p) p.catch(() => {});
     },
-    say(urls) {
-      if (!a || !urls.length) return;
+    say(urls, tune) {
+      if (!a || !(urls.length || tune)) return;
+      music = tune || ''; a.loop = false;
       list = urls; i = 0; done = false; a.removeEventListener('ended', next); a.pause(); a.addEventListener('ended', next);
       b.hidden = false; next();
     }
@@ -395,7 +405,7 @@ async function loadStory() {
   const urls = {};
   head.files.forEach(f => { urls[f.id] = URL.createObjectURL(new Blob([new Uint8Array(buf, 4 + n + f.off, f.len)], { type: f.type })); });
   const voices = head.files.map(f => f.id).filter(id => /^voice/.test(id)).sort().map(id => urls[id]);
-  return { css: head.css, js: head.js, voices, html: head.html.replace(/\{\{(\w+)\}\}/g, (m, k) => urls[k] || '') };
+  return { css: head.css, js: head.js, voices, music: urls.music || '', html: head.html.replace(/\{\{(\w+)\}\}/g, (m, k) => urls[k] || '') };
 }
 
 async function openGift() {
@@ -407,7 +417,7 @@ async function openGift() {
   catch (e) { busy = false; btn.disabled = false; msg.hidden = false; return; }
   const st = document.createElement('style'); st.textContent = story.css; document.head.appendChild(st);
   storyEl.innerHTML = story.html;
-  voice.say(story.voices);
+  voice.say(story.voices, story.music);
   if (!reduced) { fire.flare(); await sleep(520); flood.classList.add('go'); await sleep(1100); }
   gate.hidden = true; storyEl.hidden = false; document.body.classList.add('open'); window.scrollTo(0, 0);
   fire.set(.42);
